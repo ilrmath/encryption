@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RSA暗号（公開鍵暗号）の仕組み体験</title>
+    <style>
+        :root {
+            --primary: #3b82f6;   /* 青: 一般的な操作 */
+            --public: #10b981;    /* 緑: 公開情報 */
+            --secret: #ef4444;    /* 赤: 秘密情報 */
+            --danger: #dc2626;    /* 濃い赤: 危険 */
+            --link: #f59e0b;      /* オレンジ: つなぎの論理 */
+            --bg: #f3f4f6;
+            --card-bg: #ffffff;
+            --text: #1f2937;
+        }
+
+        body {
+            font-family: "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container { max-width: 900px; margin: 0 auto; }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: var(--card-bg);
+            border-radius: 12px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        h1 { margin: 0; color: #111827; font-size: 1.8em; }
+        
+        .role-badge {
+            font-size: 0.7em;
+            padding: 4px 8px;
+            border-radius: 4px;
+            background: #e5e7eb;
+            color: #374151;
+            font-weight: normal;
+        }
+
+        .card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 24px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            border-left: 6px solid #ccc;
+            position: relative;
+        }
+
+        .card.danger { border-left-color: var(--danger); }
+        .card.logic { border-left-color: var(--link); background: #fffbeb; }
+
+        /* 手順ごとの色分け */
+        .step-1 { border-left-color: var(--secret); } 
+        .step-2 { border-left-color: var(--public); } 
+        .step-3 { border-left-color: var(--secret); } 
+
+        .step-number {
+            position: absolute;
+            top: -15px;
+            left: -10px;
+            background: #333;
+            color: white;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        /* 公開・秘密のタグ */
+        .tag {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.8em;
+            font-weight: bold;
+            color: white;
+            margin-bottom: 5px;
+        }
+        .tag.public { background-color: var(--public); }
+        .tag.secret { background-color: var(--secret); }
+
+        /* 入力エリア */
+        .input-row {
+            display: flex;
+            gap: 15px;
+            align-items: flex-end;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+        }
+        .input-group { flex: 1; min-width: 150px; }
+        
+        label { display: block; font-weight: bold; margin-bottom: 5px; font-size: 0.9em; }
+        input[type="number"], input[type="text"] {
+            width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 16px; box-sizing: border-box;
+        }
+
+        button {
+            background-color: var(--primary);
+            color: white; border: none; padding: 10px 20px; border-radius: 6px;
+            cursor: pointer; font-size: 16px; font-weight: bold; transition: opacity 0.2s;
+        }
+        button:hover { opacity: 0.9; }
+        button.danger { background-color: var(--danger); }
+
+        /* 結果表示エリア */
+        .key-display {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+            padding: 15px;
+            background: #f8fafc;
+            border-radius: 8px;
+        }
+        .key-box {
+            background: white;
+            padding: 15px;
+            border-radius: 6px;
+            border: 1px solid #e2e8f0;
+            text-align: center;
+        }
+        .big-math { font-family: monospace; font-size: 1.4em; font-weight: bold; color: #333; }
+        
+        .arrow-flow { text-align: center; font-size: 24px; color: #9ca3af; margin: 5px 0; }
+
+        .explanation {
+            background: #fffbeb;
+            padding: 15px;
+            border-radius: 6px;
+            margin-top: 15px;
+            font-size: 0.95em;
+            border-left: 4px solid #f59e0b;
+        }
+
+        .result-box {
+            background: #eff6ff;
+            padding: 15px;
+            border-radius: 6px;
+            margin-top: 15px;
+            font-family: monospace;
+            word-break: break-all;
+        }
+
+        /* 鍵の使用表示エリア */
+        .used-key-info {
+            padding: 10px;
+            margin-bottom: 15px;
+            border-radius: 6px;
+            font-size: 0.9em;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .used-key-info.public {
+            background-color: #ecfdf5;
+            border: 1px solid var(--public);
+            color: #065f46;
+        }
+        .used-key-info.secret {
+            background-color: #fef2f2;
+            border: 1px solid var(--secret);
+            color: #991b1b;
+        }
+        .key-icon { font-size: 1.5em; }
+
+        /* 数式風変数 */
+        var {
+            font-style: normal;
+            font-weight: bold;
+            font-family: monospace;
+            background: #eee;
+            padding: 0 4px;
+            border-radius: 3px;
+            color: #1f2937;
+        }
+
+        /* 解析体験用のプログレスバー */
+        .progress-bar {
+            height: 20px;
+            background-color: #e5e7eb;
+            border-radius: 10px;
+            margin-top: 10px;
+            overflow: hidden;
+            display: none;
+        }
+        .progress-fill {
+            height: 100%;
+            background-color: var(--danger);
+            width: 0%;
+            transition: width 0.1s;
+        }
+
+        /* ロジック図解 */
+        .logic-flow {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin: 20px 0;
+            font-weight: bold;
+        }
+        .logic-box {
+            background: white;
+            padding: 10px 15px;
+            border-radius: 8px;
+            border: 2px solid #ddd;
+            text-align: center;
+        }
+        .logic-arrow { font-size: 1.5em; color: #f59e0b; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h1>🔐 RSA暗号 体験ラボ</h1>
+        <p>「公開鍵暗号」の仕組みを、送信者・受信者の手順に沿って理解しよう。</p>
+    </div>
+
+    <div class="card" style="border-left-color: var(--primary);">
+        <h2>公開鍵暗号（RSA）の流れ</h2>
+        <div style="display: flex; justify-content: space-around; flex-wrap: wrap; text-align: center; gap: 10px;">
+            <div style="flex: 1; min-width: 200px;">
+                <h3>👤 受信者 (Bさん)</h3>
+                <p>① 鍵ペアを作る<br>
+                <span class="tag secret">秘密鍵 d</span> は自分で持つ<br>
+                <span class="tag public">公開鍵 (e, n)</span> を配る
+                </p>
+            </div>
+            <div style="font-size: 2em; align-self: center;">⇄</div>
+            <div style="flex: 1; min-width: 200px;">
+                <h3>👤 送信者 (Aさん)</h3>
+                <p>② <span class="tag public">公開鍵</span> で暗号化して送る<br>
+                   ③ 受け取ったBさんが<br><span class="tag secret">秘密鍵</span> で復号する
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <div class="card step-1">
+        <div class="step-number">1</div>
+        <h2>受信者 (Bさん) の作業: 鍵ペアの生成</h2>
+        <p>まず、受信者が2つの素数から鍵を作ります。</p>
+
+        <div class="input-row">
+            <div class="input-group">
+                <label>素数 p (例: 17)</label>
+                <input type="number" id="input-p" value="17">
+            </div>
+            <div class="input-group">
+                <label>素数 q (例: 19)</label>
+                <input type="number" id="input-q" value="19">
+            </div>
+            <button onclick="generateKeys()">鍵ペアを作成する ⚙️</button>
+        </div>
+        <p id="error-msg" style="color: red; display: none;">※ pとqは異なる素数にしてください。</p>
+
+        <div id="keys-result" style="display: none;">
+            <div class="arrow-flow">⬇ 計算結果 ⬇</div>
+            
+            <div class="key-display">
+                <div class="key-box" style="border-top: 4px solid var(--public);">
+                    <span class="tag public">公開鍵 (みんなに配る)</span>
+                    <br>
+                    <strong>(<var>e</var>, <var>n</var>)</strong> = (<span id="disp-e" class="big-math"></span>, <span id="disp-n" class="big-math"></span>)
+                    <br><br>
+                    <small>送信者はこの数字を使って計算します。</small>
+                </div>
+
+                <div class="key-box" style="border-top: 4px solid var(--secret); background: #fef2f2;">
+                    <span class="tag secret">秘密鍵 (絶対に見せない)</span>
+                    <br>
+                    <strong><var>d</var></strong> = <span id="disp-d" class="big-math"></span>
+                    <br><br>
+                    <small>受信者はこの数字で元に戻します。</small>
+                </div>
+            </div>
+
+            <div class="explanation">
+                <strong>📝 仕組みメモ:</strong><br>
+                1. <var>n</var> = <var>p</var> × <var>q</var> (公開される大きな数)<br>
+                2. <var>e</var> (公開指数) と <var>d</var> (秘密指数) は、数学的にペアになっています。<br>
+                受信者は <var>n</var> と <var>e</var> をWebサイトなどで公開します。「私への手紙はこの鍵で閉めてね！」
+            </div>
+        </div>
+    </div>
+
+    <div class="card step-2">
+        <div class="step-number">2</div>
+        <h2>送信者 (Aさん) の作業: 暗号化</h2>
+        <p>送信者は、Bさんが公開している <strong>公開鍵</strong> を使って計算します。</p>
+
+        <div id="step2-key-info" class="used-key-info public" style="display:none;">
+            <span class="key-icon">🔓</span>
+            <div>
+                <strong>使用する鍵（公開鍵）:</strong><br>
+                <var>e</var> = <span id="s2-e">?</span>, <var>n</var> = <span id="s2-n">?</span> <br>
+                <small>※ Bさんが公開した鍵です。これで暗号化します。</small>
+            </div>
+        </div>
+
+        <div class="input-row">
+            <div class="input-group">
+                <label>送りたい数字 (メッセージ M)</label>
+                <input type="number" id="msg-input" placeholder="nより小さい自然数を自由に選んでください">
+                <small style="color: #666; display: block; margin-top: 4px;">※ 自然数ならなんでもOKです (ただし <span id="limit-msg">n</span> より小さい数)</small>
+            </div>
+            <button onclick="encrypt()">公開鍵で暗号化して送る 📨</button>
+        </div>
+
+        <div id="encrypt-result" style="display: none;">
+            <div class="explanation" style="background: #eff6ff; border-left-color: var(--primary);">
+                <strong>🧮 計算式 (公開鍵 <var>e</var> で閉める):</strong><br>
+                「送りたい数」を <var>e</var> 回かけて、<var>n</var> で割ったあまりを求めます。<br><br>
+                暗号文 <var>C</var> ＝ ( <var>M</var> の <var>e</var> 乗 ) を <var>n</var> で割ったあまり<br>
+                <hr style="border:none; border-top:1px dashed #ccc; margin:10px 0;">
+                <span id="calc-encrypt"></span>
+            </div>
+            <p style="text-align: center; font-size: 1.2em; margin-top: 10px;">
+                暗号文 <var>C</var>: <strong style="font-size: 1.5em; color: var(--primary);" id="cipher-text"></strong>
+            </p>
+            <p style="text-align: center; font-size: 0.9em; color: #666;">
+                この「<span id="cipher-text-small"></span>」という数字をBさんに送ります。<br>
+                盗聴されても、秘密鍵 <var>d</var> がないと元に戻せません。
+            </p>
+        </div>
+    </div>
+
+    <div class="card step-3">
+        <div class="step-number">3</div>
+        <h2>受信者 (Bさん) の作業: 復号</h2>
+        <p>Bさんは、手元にある <strong>秘密鍵</strong> を使って暗号文を元に戻します。</p>
+
+        <div id="step3-key-info" class="used-key-info secret" style="display:none;">
+            <span class="key-icon">🗝️</span>
+            <div>
+                <strong>使用する鍵（秘密鍵）:</strong><br>
+                <var>d</var> = <span id="s3-d">?</span> <br>
+                <small>※ 自分だけの秘密です。これで復号します。</small>
+            </div>
+        </div>
+
+        <div class="input-row">
+            <div class="input-group">
+                <label>届いた暗号文 C</label>
+                <input type="number" id="cipher-input" readonly style="background: #eee;">
+            </div>
+            <button onclick="decrypt()" style="background-color: var(--secret);">秘密鍵で復号する 🔓</button>
+        </div>
+
+        <div id="decrypt-result" style="display: none;">
+            <div class="explanation" style="background: #fef2f2; border-left-color: var(--secret);">
+                <strong>🧮 計算式 (秘密鍵 <var>d</var> で開ける):</strong><br>
+                「暗号文」を <var>d</var> 回かけて、<var>n</var> で割ったあまりを求めます。<br><br>
+                元の数 <var>M</var> ＝ ( <var>C</var> の <var>d</var> 乗 ) を <var>n</var> で割ったあまり<br>
+                <hr style="border:none; border-top:1px dashed #ccc; margin:10px 0;">
+                <span id="calc-decrypt"></span>
+            </div>
+            <p style="text-align: center; font-size: 1.2em; margin-top: 10px;">
+                復号された数: <strong style="font-size: 1.5em; color: var(--secret);" id="decrypted-text"></strong>
+            </p>
+            <p style="text-align: center; color: var(--public); font-weight: bold;">
+                🎉 元のメッセージに戻りました！
+            </p>
+        </div>
+    </div>
+
+    <div class="card logic">
+        <h2>🤔 秘密鍵 <var>d</var> はどうやって作られた？ (タネ明かし)</h2>
+        <p>
+            ここで「なぜRSA暗号を破るのが難しいのか」を理解するために、<br>
+            手順1で、<strong>秘密鍵 <var>d</var> がどうやって計算されたか</strong>を見てみましょう。
+        </p>
+
+        <div class="logic-flow">
+            <div class="logic-box" style="border-color: var(--secret);">
+                素数 <var>p</var>, <var>q</var><br>
+                <small>(これが秘密！)</small>
+            </div>
+            <div class="logic-arrow">➡</div>
+            <div class="logic-box" style="background: #fdf6b2;">
+                裏の数 <var>L</var><br>
+                <small>= (p-1) × (q-1)</small>
+            </div>
+            <div class="logic-arrow">➡</div>
+            <div class="logic-box" style="border-color: var(--secret);">
+                秘密鍵 <var>d</var><br>
+                <small>L と e から計算</small>
+            </div>
+        </div>
+
+        <p>
+            このように、<strong>秘密鍵 <var>d</var> を計算するには、元の素数 <var>p</var> と <var>q</var> が必要不可欠</strong>です。<br>
+            つまり、公開されている <var>n</var> (= <var>p</var> × <var>q</var>) から、元の <var>p</var> と <var>q</var> を割り出すことさえできれば、
+            誰でも秘密鍵 <var>d</var> を作れてしまいます。
+        </p>
+        <p style="text-align: center; font-weight: bold; color: var(--danger);">
+            「　<var>n</var> を分解して <var>p</var>, <var>q</var> を見つけること (素因数分解)　」<br>
+            これができたら、暗号は破られます！⬇
+        </p>
+    </div>
+
+    <div class="card danger">
+        <h2>🧐 実験: コンピュータで素因数分解に挑戦</h2>
+        <p>
+            「掛け算 (<var>p</var> × <var>q</var>)」は一瞬ですが、「素因数分解」は桁数が増えると絶望的に難しくなります。<br>
+            実際にハッカーになったつもりで、公開されている数 <var>n</var> から <var>p</var>, <var>q</var> を探し出してみましょう。
+        </p>
+
+        <div class="input-group" style="margin-bottom: 15px;">
+            <label>分解させたい大きな数 <var>n</var> (または自動生成)</label>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <input type="text" id="target-n" placeholder="ここに大きな合成数を入力">
+                <button onclick="setRandomBigN(1000000)" style="margin-top:0; white-space: nowrap;">6桁生成</button>
+                <button onclick="setRandomBigN(100000000)" style="margin-top:0; white-space: nowrap;">9桁生成</button>
+                <button onclick="setRandomBigN(10000000000000)" style="margin-top:0; white-space: nowrap;">14桁生成</button>
+            </div>
+        </div>
+
+        <button class="danger" id="crack-btn" onclick="startCracking()">素因数分解を開始する (鍵破りに挑戦) 🕵️</button>
+
+        <div class="progress-bar" id="crack-progress">
+            <div class="progress-fill" id="crack-fill"></div>
+        </div>
+        
+        <div class="result-box" id="crack-log">
+            待機中...
+        </div>
+        <p style="font-size: 0.8em; color: #666; margin-top: 10px;">※ 実際のRSA暗号は300桁以上の数字を使います。このPCで解こうとすると宇宙の寿命より長くかかります。</p>
+    </div>
+
+</div>
+
+<script>
+    // 状態保持用
+    let keys = { n: 0n, e: 0n, d: 0n };
+    let currentCipher = 0n;
+
+    // --- 数学関数 ---
+    function gcd(a, b) { return b === 0n ? a : gcd(b, a % b); }
+    
+    function modInverse(e, phi) {
+        let m0 = phi, y = 0n, x = 1n;
+        if (phi === 1n) return 0n;
+        while (e > 1n) {
+            let q = e / phi;
+            let t = phi; phi = e % phi; e = t;
+            t = y; y = x - q * y; x = t;
+        }
+        if (x < 0n) x += m0;
+        return x;
+    }
+
+    function modPow(base, exp, mod) {
+        let res = 1n;
+        base = base % mod;
+        while (exp > 0n) {
+            if (exp % 2n === 1n) res = (res * base) % mod;
+            base = (base * base) % mod;
+            exp /= 2n;
+        }
+        return res;
+    }
+
+    function isPrime(num) {
+        if (num <= 1) return false;
+        for(let i=2; i*i <= num; i++) if(num % i === 0) return false;
+        return true;
+    }
+
+    // --- アプリケーションロジック ---
+
+    function generateKeys() {
+        const pVal = parseInt(document.getElementById('input-p').value);
+        const qVal = parseInt(document.getElementById('input-q').value);
+        const err = document.getElementById('error-msg');
+
+        if (!isPrime(pVal) || !isPrime(qVal) || pVal === qVal) {
+            err.style.display = 'block';
+            return;
+        }
+        err.style.display = 'none';
+
+        const p = BigInt(pVal);
+        const q = BigInt(qVal);
+        keys.n = p * q;
+        const phi = (p - 1n) * (q - 1n);
+
+        // eを決定
+        let e = 3n;
+        while (gcd(e, phi) !== 1n) e += 2n;
+        keys.e = e;
+
+        // dを計算
+        keys.d = modInverse(e, phi);
+
+        // UI更新
+        document.getElementById('disp-n').innerText = keys.n;
+        document.getElementById('disp-e').innerText = keys.e;
+        document.getElementById('disp-d').innerText = keys.d;
+        document.getElementById('keys-result').style.display = 'block';
+
+        // 鍵情報
+        document.getElementById('s2-e').innerText = keys.e;
+        document.getElementById('s2-n').innerText = keys.n;
+        document.getElementById('step2-key-info').style.display = 'flex';
+        document.getElementById('s3-d').innerText = keys.d;
+        document.getElementById('step3-key-info').style.display = 'flex';
+
+        // 入力のplaceholder更新
+        document.getElementById('limit-msg').innerText = keys.n;
+        document.getElementById('msg-input').placeholder = `${keys.n-1n} 以下の自然数`;
+        
+        // リセット
+        document.getElementById('encrypt-result').style.display = 'none';
+        document.getElementById('decrypt-result').style.display = 'none';
+        document.getElementById('cipher-input').value = "";
+    }
+
+    function encrypt() {
+        if (keys.n === 0n) { alert("先に手順1で鍵を作ってください"); return; }
+        
+        const mVal = document.getElementById('msg-input').value;
+        if (!mVal) return;
+        
+        const m = BigInt(mVal);
+        if (m <= 0n) { alert("自然数（1以上の整数）を入力してください"); return; }
+        if (m >= keys.n) { alert(`メッセージは n=${keys.n} より小さい必要があります`); return; }
+
+        currentCipher = modPow(m, keys.e, keys.n);
+
+        const calcStr = `( <var>${m}</var> の <sup>${keys.e}</sup>乗 ) を <var>${keys.n}</var> で割ったあまり = <strong>${currentCipher}</strong>`;
+        document.getElementById('calc-encrypt').innerHTML = calcStr;
+        document.getElementById('cipher-text').innerText = currentCipher;
+        document.getElementById('cipher-text-small').innerText = currentCipher;
+        document.getElementById('encrypt-result').style.display = 'block';
+
+        document.getElementById('cipher-input').value = currentCipher;
+    }
+
+    function decrypt() {
+        if (currentCipher === 0n) return;
+
+        const m = modPow(currentCipher, keys.d, keys.n);
+
+        const calcStr = `( <var>${currentCipher}</var> の <sup>${keys.d}</sup>乗 ) を <var>${keys.n}</var> で割ったあまり = <strong>${m}</strong>`;
+        document.getElementById('calc-decrypt').innerHTML = calcStr;
+        document.getElementById('decrypted-text').innerText = m;
+        document.getElementById('decrypt-result').style.display = 'block';
+    }
+
+    // --- 安全性実験ロジック ---
+
+    function setRandomBigN(max) {
+        const min = max / 10;
+        let n = Math.floor(Math.random() * (max - min) + min);
+        if (n % 2 === 0) n++;
+        document.getElementById('target-n').value = n;
+        document.getElementById('crack-log').innerText = "ターゲット設定完了";
+        document.getElementById('crack-fill').style.width = "0%";
+    }
+
+    function startCracking() {
+        const nVal = document.getElementById('target-n').value;
+        if (!nVal) return;
+        
+        const N = BigInt(nVal);
+        const log = document.getElementById('crack-log');
+        const progressFill = document.getElementById('crack-fill');
+        document.getElementById('crack-progress').style.display = 'block';
+        
+        log.innerHTML = `解析開始: <var>n</var> = ${N} の約数を探しています...<br>`;
+        
+        let i = 2n;
+        const startTime = performance.now();
+        const limit = BigInt(Math.floor(Math.sqrt(Number(N)))) + 1n;
+        
+        let isRunning = true;
+
+        function step() {
+            if (!isRunning) return;
+
+            const batchSize = 50000n;
+            const endBatch = i + batchSize;
+
+            while (i < endBatch && i <= limit) {
+                if (N % i === 0n) {
+                    const q = N / i;
+                    const endTime = performance.now();
+                    const duration = ((endTime - startTime) / 1000).toFixed(3);
+                    log.innerHTML += `<strong style="color:red">発見！</strong><br>素因数: ${i} × ${q} = ${N}<br>所要時間: ${duration}秒`;
+                    progressFill.style.width = "100%";
+                    progressFill.style.backgroundColor = "var(--secondary)";
+                    isRunning = false;
+                    return;
+                }
+                i++;
+            }
+
+            if (i > limit) {
+                log.innerHTML += `探索終了: 素因数が見つかりませんでした`;
+                isRunning = false;
+            } else {
+                let percent = Number((i * 100n) / limit);
+                progressFill.style.width = `${percent}%`;
+                requestAnimationFrame(step);
+            }
+        }
+        
+        step();
+    }
+</script>
+</body>
+</html>
